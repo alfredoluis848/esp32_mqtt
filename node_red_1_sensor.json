@@ -1,0 +1,462 @@
+[
+    {
+        "id": "a8e9a74c71d239f3",
+        "type": "tab",
+        "label": "Fluxo 1",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "2857cc6356e49677",
+        "type": "mqtt in",
+        "z": "a8e9a74c71d239f3",
+        "name": "",
+        "topic": "barragem/nivel",
+        "qos": "0",
+        "datatype": "auto-detect",
+        "broker": "334dab23d77ac4ee",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 80,
+        "y": 260,
+        "wires": [
+            [
+                "6b5a8df6337d81d3",
+                "3959b9852ad26ad1",
+                "3d5d49e375fd8394",
+                "1c3d8ef468888895"
+            ]
+        ]
+    },
+    {
+        "id": "3d5d49e375fd8394",
+        "type": "ui_chart",
+        "z": "a8e9a74c71d239f3",
+        "name": "Gráfico",
+        "group": "8fe57613b97b2d41",
+        "order": 0,
+        "width": 0,
+        "height": 0,
+        "label": "Histórico de Nivel",
+        "chartType": "line",
+        "legend": "false",
+        "xformat": "HH:mm:ss",
+        "interpolate": "linear",
+        "nodata": "",
+        "dot": false,
+        "ymin": "0",
+        "ymax": "100",
+        "removeOlder": 1,
+        "removeOlderPoints": "",
+        "removeOlderUnit": "3600",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#1f77b4",
+            "#aec7e8",
+            "#ff7f0e",
+            "#2ca02c",
+            "#98df8a",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "outputs": 1,
+        "useDifferentColor": false,
+        "className": "",
+        "x": 280,
+        "y": 340,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "1c3d8ef468888895",
+        "type": "ui_gauge",
+        "z": "a8e9a74c71d239f3",
+        "name": "Medidor",
+        "group": "8fe57613b97b2d41",
+        "order": 1,
+        "width": 0,
+        "height": 0,
+        "gtype": "gage",
+        "title": "Nivel Atual",
+        "label": "cm",
+        "format": "{{value}} cm",
+        "min": 0,
+        "max": "100",
+        "colors": [
+            "#00b500",
+            "#e6e600",
+            "#ca3838"
+        ],
+        "seg1": "",
+        "seg2": "",
+        "diff": false,
+        "className": "",
+        "x": 280,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "3959b9852ad26ad1",
+        "type": "ui_text",
+        "z": "a8e9a74c71d239f3",
+        "group": "8fe57613b97b2d41",
+        "order": 2,
+        "width": 0,
+        "height": 0,
+        "name": "Texto",
+        "label": "Valor Atual",
+        "format": "{{msg.payload}} cm",
+        "layout": "row-center",
+        "className": "",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#000000",
+        "x": 270,
+        "y": 180,
+        "wires": []
+    },
+    {
+        "id": "9ae58c76d3074104",
+        "type": "sqlite",
+        "z": "a8e9a74c71d239f3",
+        "mydb": "e145a2332473502e",
+        "sqlquery": "msg.topic",
+        "sql": "",
+        "name": "barragem.db",
+        "x": 710,
+        "y": 260,
+        "wires": [
+            [
+                "f090e88c90ba6f20",
+                "4ba27c9e87a614b6"
+            ]
+        ]
+    },
+    {
+        "id": "6b5a8df6337d81d3",
+        "type": "function",
+        "z": "a8e9a74c71d239f3",
+        "name": "gerar SQL",
+        "func": "// Se msg.payload for um objeto com uma propriedade 'valor', use ela\nif (typeof msg.payload === 'object' && msg.payload !== null) {\n    // Verifica se a propriedade 'valor' existe e é um número\n    if ('valor' in msg.payload && !isNaN(Number(msg.payload.valor))) {\n        var valor = Number(msg.payload.valor);\n    } else {\n        node.warn(\"Objeto recebido não contém um valor numérico válido: \" + JSON.stringify(msg.payload));\n        return null;\n    }\n} else {\n    // Se for primitivo, converte diretamente\n    var valor = Number(msg.payload);\n    if (isNaN(valor)) {\n        node.warn(\"Valor inválido recebido: \" + JSON.stringify(msg.payload));\n        return null;\n    }\n}\n\n// Gera timestamp atual (em milissegundos + variação aleatória)\nvar timestamp = Date.now() + Math.floor(Math.random() * 1000);\n\n// Monta comando SQL\nmsg.topic = `INSERT INTO nivel_agua VALUES (${timestamp}, ${valor})`;\n\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 290,
+        "y": 260,
+        "wires": [
+            [
+                "9ae58c76d3074104"
+            ]
+        ]
+    },
+    {
+        "id": "ed4dfe5b0929580a",
+        "type": "inject",
+        "z": "a8e9a74c71d239f3",
+        "name": "criar nivel_agua",
+        "props": [
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 0.1,
+        "topic": "CREATE TABLE IF NOT EXISTS nivel_agua (   timestamp INTEGER,   valor REAL );",
+        "x": 480,
+        "y": 200,
+        "wires": [
+            [
+                "9ae58c76d3074104"
+            ]
+        ]
+    },
+    {
+        "id": "bf36b40e34db6f2b",
+        "type": "inject",
+        "z": "a8e9a74c71d239f3",
+        "name": "dados salvos",
+        "props": [
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "*/1 0-22 * * *",
+        "once": true,
+        "onceDelay": 0.1,
+        "topic": "SELECT * FROM nivel_agua ORDER BY timestamp DESC LIMIT 10",
+        "x": 480,
+        "y": 320,
+        "wires": [
+            [
+                "9ae58c76d3074104"
+            ]
+        ]
+    },
+    {
+        "id": "f090e88c90ba6f20",
+        "type": "function",
+        "z": "a8e9a74c71d239f3",
+        "name": "formatar",
+        "func": "let dados = msg.payload;  // array de objetos do banco\nlet resultado = [];\n\nfor (let i = 0; i < dados.length; i++) {\n    let timestamp = new Date(dados[i].timestamp);  // converte timestamp para data legível\n    resultado.push({\n        x: timestamp.toLocaleTimeString(\"pt-BR\"),  // eixo X do gráfico\n        y: Number(dados[i].valor)                  // eixo Y (nível)\n    });\n}\n\nmsg.payload = [{\n    series: [\"Nível\"],\n    data: [resultado],\n    labels: resultado.map(p => p.x)\n}];\n\nreturn msg;\n\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 900,
+        "y": 260,
+        "wires": [
+            [
+                "6195201b55fb0328"
+            ]
+        ]
+    },
+    {
+        "id": "055b807a9d7e424d",
+        "type": "ui_template",
+        "z": "a8e9a74c71d239f3",
+        "group": "8fe57613b97b2d41",
+        "name": "",
+        "order": 3,
+        "width": 0,
+        "height": 0,
+        "format": "<table style=\"width:100%\">\n  <tr>\n    <th>Índice</th>\n    <th>Data/Hora</th>\n    <th>Nível (cm)</th>\n  </tr>\n  <tr ng-repeat=\"x in msg.payload | limitTo:20\">\n    <td>{{$index}}</td>\n    <td>{{x.timestamp | date:'dd/MM/yyyy HH:mm:ss'}}</td>\n    <td>{{x.valor}}</td>\n  </tr>\n</table>",
+        "storeOutMessages": true,
+        "fwdInMessages": true,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 900,
+        "y": 360,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "6195201b55fb0328",
+        "type": "debug",
+        "z": "a8e9a74c71d239f3",
+        "name": "debug 1",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 920,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "45ace98fc3b3359d",
+        "type": "inject",
+        "z": "a8e9a74c71d239f3",
+        "name": "limpar banco ",
+        "props": [
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "60",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "DELETE FROM nivel_agua WHERE timestamp NOT IN (   SELECT timestamp FROM nivel_agua   ORDER BY timestamp DESC   LIMIT 100 )",
+        "x": 480,
+        "y": 260,
+        "wires": [
+            [
+                "9ae58c76d3074104"
+            ]
+        ]
+    },
+    {
+        "id": "4ba27c9e87a614b6",
+        "type": "debug",
+        "z": "a8e9a74c71d239f3",
+        "name": "debug 2",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 700,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "efc13543c1eef2d5",
+        "type": "sqlite",
+        "z": "a8e9a74c71d239f3",
+        "mydb": "e145a2332473502e",
+        "sqlquery": "msg.topic",
+        "sql": "",
+        "name": "barragem.db",
+        "x": 710,
+        "y": 360,
+        "wires": [
+            [
+                "055b807a9d7e424d"
+            ]
+        ]
+    },
+    {
+        "id": "f087f8d6381ba987",
+        "type": "inject",
+        "z": "a8e9a74c71d239f3",
+        "name": "overview",
+        "props": [
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "60",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "SELECT * FROM nivel_agua ORDER BY timestamp DESC LIMIT 20;",
+        "x": 460,
+        "y": 400,
+        "wires": [
+            [
+                "efc13543c1eef2d5"
+            ]
+        ]
+    },
+    {
+        "id": "fded6d12514d2f3b",
+        "type": "inject",
+        "z": "a8e9a74c71d239f3",
+        "name": "barragem/nivel: teste",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "barragem/nivel",
+        "payload": "",
+        "payloadType": "date",
+        "x": 100,
+        "y": 480,
+        "wires": [
+            [
+                "3959b9852ad26ad1",
+                "6b5a8df6337d81d3",
+                "3d5d49e375fd8394",
+                "1c3d8ef468888895"
+            ]
+        ]
+    },
+    {
+        "id": "334dab23d77ac4ee",
+        "type": "mqtt-broker",
+        "name": "barragem-monitoramento",
+        "broker": "r22d4321.ala.us-east-1.emqxsl.com",
+        "port": "8883",
+        "tls": "a8fd955a022a6efb",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": true,
+        "protocolVersion": "5",
+        "keepalive": 60,
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "8fe57613b97b2d41",
+        "type": "ui_group",
+        "name": "Painel Nivel",
+        "tab": "f3b3e383de77ba7d",
+        "order": 1,
+        "disp": true,
+        "width": 6,
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "e145a2332473502e",
+        "type": "sqlitedb",
+        "db": "./barragem.db",
+        "mode": "RWC"
+    },
+    {
+        "id": "a8fd955a022a6efb",
+        "type": "tls-config",
+        "name": "emqx-tls",
+        "cert": "",
+        "key": "",
+        "ca": "",
+        "certname": "",
+        "keyname": "",
+        "caname": "ca_emqx.pem",
+        "servername": "",
+        "verifyservercert": true,
+        "alpnprotocol": ""
+    },
+    {
+        "id": "f3b3e383de77ba7d",
+        "type": "ui_tab",
+        "name": "Dashboard barragem",
+        "icon": "dashboard",
+        "disabled": false,
+        "hidden": false
+    },
+    {
+        "id": "07c70e7e25b198f7",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-dashboard": "3.6.5",
+            "node-red-node-sqlite": "1.1.0"
+        }
+    }
+]

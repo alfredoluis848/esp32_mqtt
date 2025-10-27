@@ -4,43 +4,64 @@
 #include <Q2HX711.h>
 
 
-#define CLOCK_PIN 33           // SCK compartilhado
-#define DATA_PIN_1 34          // DOUT sensor 1
-#define DATA_PIN_2 35          // DOUT sensor 2
-#define DATA_PIN_3 36          // DOUT sensor 3
-#define DATA_PIN_4 39          // DOUT sensor 4
-
-Q2HX711 s1(DATA_PIN_1, CLOCK_PIN);
-Q2HX711 s2(DATA_PIN_2, CLOCK_PIN);
-Q2HX711 s3(DATA_PIN_3, CLOCK_PIN);
-Q2HX711 s4(DATA_PIN_4, CLOCK_PIN);
+// #define USE_NETWORK 1  
 
 
-const float densidade_agua = 1000.0;
-const float gravidade = 9.81;
+#define DATA_PIN_1 14
+#define DATA_PIN_2 35   
+#define DATA_PIN_3 32   
+#define DATA_PIN_4 34   
 
-//Calibração (um par por sensor) 
-long raw_zero[4] = {
-  16736722, 16736722, 16736722, 16736722
-};
-long raw_full[4] = {
-  8941139, 8941139, 8941139, 8941139
-};
-// Span de pressão correspondente a (raw_full - raw_zero) em kPa
-const float span_kPa = 0.16f;
+#define CLOCK_PIN_1 27
+#define CLOCK_PIN_2 25
+#define CLOCK_PIN_3 26
+#define CLOCK_PIN_4 14
+
+Q2HX711 s1(DATA_PIN_1, CLOCK_PIN_1);
+Q2HX711 s2(DATA_PIN_2, CLOCK_PIN_2);
+Q2HX711 s3(DATA_PIN_3, CLOCK_PIN_3);
+Q2HX711 s4(DATA_PIN_4, CLOCK_PIN_4);
+
+// CALIBRAÇÃO 
+long  raw_zero[4] = {10855089, 16712275, 16736722, 16736722};
+long  raw_full[4] = { 11461334,  8908434,  8941139,  8941139};
+float H_FULL_MM[4]= { 200.0f,    200.0f,    200.0f,    200.0f};
+
+//  LEITURA média/timeout simples 
+long readRawAvg(Q2HX711 &dev, int N = 6, int timeout_ms = 1000) {
+  long soma = 0; int n = 0;
+  unsigned long t0 = millis();
+  while (n < N) {
+    if (millis() - t0 > (unsigned long)timeout_ms) break;
+    if (dev.readyToSend()) { soma += dev.read(); n++; }
+    delay(1);
+  }
+  if (n == 0) return LONG_MIN;
+  return soma / n;
+}
+
+// CONVERSÃO 2-PONTOS -> mm 
+float rawToMM(long raw, long rz, long rf, float hfull_mm) {
+  float den = float(rf - rz);
+  if (den == 0.0f) return NAN;
+  float mm = (float)(raw - rz) * (hfull_mm / den);
+  if (mm < 0) mm = 0;
+  return mm;
+}
 
 
-const char* ssid = "";
-const char* senha = "";
+#if USE_NETWORK
+const char* ssid       = "LABCAM";
+const char* senha      = "labcam2020";
 
 const char* mqtt_broker = "r22d4321.ala.us-east-1.emqxsl.com";
 const int   mqtt_port   = 8883;
 const char* mqtt_user   = "esp32_barragem";
 const char* mqtt_pass   = "31999658258";
-const char* topic_base  = "barragem/nivel";   // irá publicar em 4 subtopicos
+const char* topic_base  = "barragem/nivel";
 
-
-const char* ca_cert =
+// DigiCert Global Root CA
+static const char* ca_cert =
 "-----BEGIN CERTIFICATE-----\n"
 "MIIDrzCCApegAwIBAgIQCDvgVpBCRrGhdWrJWZHHSjANBgkqhkiG9w0BAQUFADBh\n"
 "MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3\n"
@@ -67,92 +88,80 @@ const char* ca_cert =
 WiFiClientSecure secureClient;
 PubSubClient client(secureClient);
 
-
-void reconnect() {
+void mqttReconnect() {
   while (!client.connected()) {
-    Serial.print("Conectando ao MQTT...");
-    String client_id = "esp32-nivel-";
-    client_id += String(random(0xffff), HEX);
-    if (client.connect(client_id.c_str(), mqtt_user, mqtt_pass)) {
-      Serial.println("Conectado!");
-    
+    Serial.print("MQTT...");
+    String cid = String("esp32-") + String((uint32_t)esp_random(), HEX);
+    if (client.connect(cid.c_str(), mqtt_user, mqtt_pass)) {
+      Serial.println("ok");
+      client.publish(topic_base, "online");
     } else {
-      Serial.print("Falha, rc=");
-      Serial.print(client.state());
-      Serial.println(" Tentando novamente...");
-      delay(2000);
+      Serial.printf("fail rc=%d\n", client.state());
+      delay(1500);
     }
   }
 }
-
-float rawToAlturaMM(long raw, long rz, long rf) {
-  // fórmula agora utilizando valor de span em kpa
-  float pressure_kPa = (raw - rz) * (span_kPa / (rf - rz));
-  float pressure_Pa  = pressure_kPa * 1000.0f;
-  float altura_m     = pressure_Pa / (densidade_agua * gravidade);
-  return altura_m * 1000.0f;
-}
+#endif
 
 void setup() {
   Serial.begin(115200);
+  Serial.println("\n== ESP32 + 4x HX711 (simples) ==");
 
-  Serial.print("Conectando ao Wi-Fi...");
+#if USE_NETWORK
+  Serial.printf("WiFi SSID:%s...\n", ssid);
   WiFi.begin(ssid, senha);
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(1000);
-    Serial.print(".");
+  int t = 0;
+  while (WiFi.status() != WL_CONNECTED && t < 40) { delay(500); Serial.print("."); t++; }
+  Serial.println();
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.print("IP: "); Serial.println(WiFi.localIP());
+    secureClient.setCACert(ca_cert);
+    client.setServer(mqtt_broker, mqtt_port);
+    mqttReconnect();
+  } else {
+    Serial.println("WiFi falhou; seguindo só no Serial.");
   }
-  Serial.println("\nWi-Fi conectado!");
-  Serial.print("IP: ");
-  Serial.println(WiFi.localIP());
-
-  secureClient.setCACert(ca_cert);
-  client.setServer(mqtt_broker, mqtt_port);
-
-  reconnect();
-
-  client.publish(topic_base, "ESP32 online - EMQX MQTT com TLS");
+#endif
 }
 
 void loop() {
-  if (!client.connected()) {
-    reconnect();
+  Q2HX711* devs[4] = { &s1, &s2, &s3, &s4 };
+
+#if USE_NETWORK
+  if (WiFi.status() == WL_CONNECTED) {
+    if (!client.connected()) mqttReconnect();
+    client.loop();
   }
-  client.loop();
+#endif
 
-  // lendo os 4 sensores juntos 
-  bool r1 = s1.readyToSend();
-  bool r2 = s2.readyToSend();
-  bool r3 = s3.readyToSend();
-  bool r4 = s4.readyToSend();
-
-  if (r1 && r2 && r3 && r4) {
-    long raw[4];
-    raw[0] = s1.read();
-    raw[1] = s2.read();
-    raw[2] = s3.read();
-    raw[3] = s4.read();
-
-    for (int i = 0; i < 4; i++) {
-      float altura_mm = rawToAlturaMM(raw[i], raw_zero[i], raw_full[i]);
-
-      // monta os 4 subtopicos
-      char topic[64];
-      snprintf(topic, sizeof(topic), "%s/%d", topic_base, i+1);
-
-      // publica valor como string 
-      char mensagem[24];
-      dtostrf(altura_mm, 0, 2, mensagem);
-      client.publish(topic, mensagem);
-
-      Serial.print("S"); Serial.print(i+1);
-      Serial.print(" mm="); Serial.print(mensagem);
-      Serial.print("  raw="); Serial.println(raw[i]);
+  for (int i = 0; i < 4; i++) {
+    long raw = readRawAvg(*devs[i], 6, 1000);
+    if (raw == LONG_MIN) {
+      Serial.printf("S%d timeout\n", i+1);
+      continue;
     }
 
-    delay(2000);
-  } else {
-    Serial.println("Algum sensor nao pronto...");
-    delay(500);
+    float mm = rawToMM(raw, raw_zero[i], raw_full[i], H_FULL_MM[i]);
+
+    //Serial: raw e mm 
+    Serial.printf("S%d raw=%ld  mm=%s\n", i+1, raw,
+                  isnan(mm) ? "NaN" : String(mm, 2).c_str());
+
+#if USE_NETWORK
+    if (WiFi.status() == WL_CONNECTED && client.connected()) {
+      // publica mm
+      char topic_mm[64], payload[24];
+      snprintf(topic_mm, sizeof(topic_mm), "%s/%d", topic_base, i+1);
+      if (isnan(mm)) snprintf(payload, sizeof(payload), "NaN");
+      else           dtostrf(mm, 0, 2, payload);
+      client.publish(topic_mm, payload);
+
+      
+    }
+#endif
+
+    delay(250); 
   }
+
+  delay(1000);
 }
