@@ -3,18 +3,17 @@
 #include <PubSubClient.h>
 #include <Q2HX711.h>
 
+#define USE_NETWORK 1  
 
-// #define USE_NETWORK 1  
 
-
-#define DATA_PIN_1 14
-#define DATA_PIN_2 35   
-#define DATA_PIN_3 32   
+#define DATA_PIN_1 33
+#define DATA_PIN_2 32   
+#define DATA_PIN_3 35
 #define DATA_PIN_4 34   
 
-#define CLOCK_PIN_1 27
-#define CLOCK_PIN_2 25
-#define CLOCK_PIN_3 26
+#define CLOCK_PIN_1 25
+#define CLOCK_PIN_2 26
+#define CLOCK_PIN_3 27
 #define CLOCK_PIN_4 14
 
 Q2HX711 s1(DATA_PIN_1, CLOCK_PIN_1);
@@ -23,9 +22,12 @@ Q2HX711 s3(DATA_PIN_3, CLOCK_PIN_3);
 Q2HX711 s4(DATA_PIN_4, CLOCK_PIN_4);
 
 // CALIBRAÇÃO 
-long  raw_zero[4] = {10855089, 16712275, 16736722, 16736722};
-long  raw_full[4] = { 11461334,  8908434,  8941139,  8941139};
-float H_FULL_MM[4]= { 200.0f,    200.0f,    200.0f,    200.0f};
+/*long  raw_zero[4] = {10855089, 10875056, 16736722, 16736722};
+long  raw_full[4] = { 11461334,  11401597,  8941139,  8941139};
+float H_FULL_MM[4]= { 200.0f,    190.0f,    200.0f,    200.0f};*/
+
+float coef_a[4] = {1, 3.311e-5, 3.471e-5, 3.302e-5};
+float coef_b[4] = { 0, -357.6, - 315.4,  -272.4};              // intercepto
 
 //  LEITURA média/timeout simples 
 long readRawAvg(Q2HX711 &dev, int N = 6, int timeout_ms = 1000) {
@@ -41,10 +43,18 @@ long readRawAvg(Q2HX711 &dev, int N = 6, int timeout_ms = 1000) {
 }
 
 // CONVERSÃO 2-PONTOS -> mm 
-float rawToMM(long raw, long rz, long rf, float hfull_mm) {
+/*float rawToMM(long raw, long rz, long rf, float hfull_mm) {
   float den = float(rf - rz);
   if (den == 0.0f) return NAN;
   float mm = (float)(raw - rz) * (hfull_mm / den);
+  if (mm < 0) mm = 0;
+  return mm;
+}*/
+
+
+// Conversão usando os coeficientes da regressão
+float rawToMM(long raw, float a, float b) {
+  float mm = a * raw + b;
   if (mm < 0) mm = 0;
   return mm;
 }
@@ -54,7 +64,7 @@ float rawToMM(long raw, long rz, long rf, float hfull_mm) {
 const char* ssid       = "LABCAM";
 const char* senha      = "labcam2020";
 
-const char* mqtt_broker = "r22d4321.ala.us-east-1.emqxsl.com";
+const char* mqtt_broker = "v6bf51fb.ala.us-east-1.emqxsl.com";
 const int   mqtt_port   = 8883;
 const char* mqtt_user   = "esp32_barragem";
 const char* mqtt_pass   = "31999658258";
@@ -63,27 +73,28 @@ const char* topic_base  = "barragem/nivel";
 // DigiCert Global Root CA
 static const char* ca_cert =
 "-----BEGIN CERTIFICATE-----\n"
-"MIIDrzCCApegAwIBAgIQCDvgVpBCRrGhdWrJWZHHSjANBgkqhkiG9w0BAQUFADBh\n"
+"MIIDjjCCAnagAwIBAgIQAzrx5qcRqaC7KGSxHQn65TANBgkqhkiG9w0BAQsFADBh\n"
 "MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3\n"
-"d3cuZGlnaWNlcnQuY29tMSAwHgYDVQQDExdEaWdpQ2VydCBHbG9iYWwgUm9vdCBD\n"
-"QTAeFw0wNjExMTAwMDAwMDBaFw0zMTExMTAwMDAwMDBaMGExCzAJBgNVBAYTAlVT\n"
+"d3cuZGlnaWNlcnQuY29tMSAwHgYDVQQDExdEaWdpQ2VydCBHbG9iYWwgUm9vdCBH\n"
+"MjAeFw0xMzA4MDExMjAwMDBaFw0zODAxMTUxMjAwMDBaMGExCzAJBgNVBAYTAlVT\n"
 "MRUwEwYDVQQKEwxEaWdpQ2VydCBJbmMxGTAXBgNVBAsTEHd3dy5kaWdpY2VydC5j\n"
-"b20xIDAeBgNVBAMTF0RpZ2lDZXJ0IEdsb2JhbCBSb290IENBMIIBIjANBgkqhkiG\n"
-"9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4jvhEXLeqKTTo1eqUKKPC3eQyaKl7hLOllsB\n"
-"CSDMAZOnTjC3U/dDxGkAV53ijSLdhwZAAIEJzs4bg7/fzTtxRuLWZscFs3YnFo97\n"
-"nh6Vfe63SKMI2tavegw5BmV/Sl0fvBf4q77uKNd0f3p4mVmFaG5cIzJLv07A6Fpt\n"
-"43C/dxC//AH2hdmoRBBYMql1GNXRor5H4idq9Joz+EkIYIvUX7Q6hL+hqkpMfT7P\n"
-"T19sdl6gSzeRntwi5m3OFBqOasv+zbMUZBfHWymeMr/y7vrTC0LUq7dBMtoM1O/4\n"
-"gdW7jVg/tRvoSSiicNoxBN33shbyTApOB6jtSj1etX+jkMOvJwIDAQABo2MwYTAO\n"
-"BgNVHQ8BAf8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUA95QNVbR\n"
-"TLtm8KPiGxvDl7I90VUwHwYDVR0jBBgwFoAUA95QNVbRTLtm8KPiGxvDl7I90VUw\n"
-"DQYJKoZIhvcNAQEFBQADggEBAMucN6pIExIK+t1EnE9SsPTfrgT1eXkIoyQY/Esr\n"
-"hMAtudXH/vTBH1jLuG2cenTnmCmrEbXjcKChzUyImZOMkXDiqw8cvpOp/2PV5Adg\n"
-"06O/nVsJ8dWO41P0jmP6P6fbtGbfYmbW0W5BjfIttep3Sp+dWOIrWcBAI+0tKIJF\n"
-"PnlUkiaY4IBIqDfv8NZ5YBberOgOzW6sRBc4L0na4UU+Krk2U886UAb3LujEV0ls\n"
-"YSEY1QSteDwsOoBrp+uvFRTp2InBuThs4pFsiv9kuXclVzDAGySj4dzp30d8tbQk\n"
-"CAUw7C29C79Fv1C5qfPrmAESrciIxpg0X40KPMbp1ZWVbd4=\n"
+"b20xIDAeBgNVBAMTF0RpZ2lDZXJ0IEdsb2JhbCBSb290IEcyMIIBIjANBgkqhkiG\n"
+"9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuzfNNNx7a8myaJCtSnX/RrohCgiN9RlUyfuI\n"
+"2/Ou8jqJkTx65qsGGmvPrC3oXgkkRLpimn7Wo6h+4FR1IAWsULecYxpsMNzaHxmx\n"
+"1x7e/dfgy5SDN67sH0NO3Xss0r0upS/kqbitOtSZpLYl6ZtrAGCSYP9PIUkY92eQ\n"
+"q2EGnI/yuum06ZIya7XzV+hdG82MHauVBJVJ8zUtluNJbd134/tJS7SsVQepj5Wz\n"
+"tCO7TG1F8PapspUwtP1MVYwnSlcUfIKdzXOS0xZKBgyMUNGPHgm+F6HmIcr9g+UQ\n"
+"vIOlCsRnKPZzFBQ9RnbDhxSJITRNrw9FDKZJobq7nMWxM4MphQIDAQABo0IwQDAP\n"
+"BgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBhjAdBgNVHQ4EFgQUTiJUIBiV\n"
+"5uNu5g/6+rkS7QYXjzkwDQYJKoZIhvcNAQELBQADggEBAGBnKJRvDkhj6zHd6mcY\n"
+"1Yl9PMWLSn/pvtsrF9+wX3N3KjITOYFnQoQj8kVnNeyIv/iPsGEMNKSuIEyExtv4\n"
+"NeF22d+mQrvHRAiGfzZ0JFrabA0UWTW98kndth/Jsw1HKj2ZL7tcu7XUIOGZX1NG\n"
+"Fdtom/DzMNU+MeKNhJ7jitralj41E6Vf8PlwUHBHQRFXGU7Aj64GxJUTFy8bJZ91\n"
+"8rGOmaFvE7FBcf6IKshPECBV1/MUReXgRPTqh5Uykw7+U0b6LJ3/iyK5S9kJRaTe\n"
+"pLiaWN0bfVKfjllDiIGknibVb63dDcY3fe0Dkhvld1927jyNxF1WW6LZZm6zNTfl\n"
+"MrY=\n"
 "-----END CERTIFICATE-----\n";
+
 
 WiFiClientSecure secureClient;
 PubSubClient client(secureClient);
@@ -141,7 +152,7 @@ void loop() {
       continue;
     }
 
-    float mm = rawToMM(raw, raw_zero[i], raw_full[i], H_FULL_MM[i]);
+    float mm = rawToMM(raw, coef_a[i], coef_b[i]);
 
     //Serial: raw e mm 
     Serial.printf("S%d raw=%ld  mm=%s\n", i+1, raw,
