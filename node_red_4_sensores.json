@@ -1,886 +1,941 @@
 [
-    {
-        "id": "e42d6a5f6b98c086",
-        "type": "tab",
-        "label": "Barrage 4 sensores",
-        "disabled": false,
-        "info": "Fluxo 4 sensores: MQTT -> processar -> SQLite -> Dashboard por sensor + visão geral"
-    },
-    {
-        "id": "af271f13ecc9e6be",
-        "type": "mqtt in",
-        "z": "e42d6a5f6b98c086",
-        "name": "barragem/nivel/#",
-        "topic": "barragem/nivel/#",
-        "qos": "1",
-        "datatype": "auto",
-        "broker": "mqtt-broker-config",
-        "nl": false,
-        "rap": true,
-        "rh": 0,
-        "inputs": 0,
-        "x": 160,
-        "y": 80,
-        "wires": [
-            [
-                "f91e4f32b5163c8a"
-            ]
-        ]
-    },
-    {
-        "id": "f91e4f32b5163c8a",
-        "type": "function",
-        "z": "e42d6a5f6b98c086",
-        "name": "processar leitura",
-        "func": "// Espera tópico barragem/nivel/<id>\n// Ex.: barragem/nivel/3\n\nconst parts = (msg.topic || \"\").split(\"/\");\nconst sensorId = parseInt(parts[2], 10);\n\nif (!Number.isInteger(sensorId)) {\n    return null; // ignora mensagem estranha\n}\n\nconst valor_mm = parseFloat(msg.payload);\nif (isNaN(valor_mm)) {\n    return null; // ignora payload inválido\n}\n\n// carimbo\nmsg.sensor_id = sensorId;    // 1..4\nmsg.mm        = valor_mm;    // nível em mm\nmsg.ts        = Date.now();  // timestamp ms\n\n// pro gráfico geral\nmsg.chartTopic   = \"S\" + sensorId;   // \"S1\"..\"S4\"\nmsg.chartPayload = valor_mm;\n\nreturn msg;",
-        "outputs": 1,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 390,
-        "y": 80,
-        "wires": [
-            [
-                "97c4c41035eb78ca",
-                "7be9475b6f54ac4f",
-                "6aeda21b3bb76c25"
-            ]
-        ]
-    },
-    {
-        "id": "97c4c41035eb78ca",
-        "type": "function",
-        "z": "e42d6a5f6b98c086",
-        "name": "montar INSERT -> readings",
-        "func": "// SQL simples pra salvar leitura no banco\n// readings(sensor_id, ts, mm)\n\nmsg.topic = \"INSERT INTO readings(sensor_id, ts, mm) VALUES (\" +\n            msg.sensor_id + \", \" + msg.ts + \", \" + msg.mm + \");\";\nreturn msg;",
-        "outputs": 1,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 700,
-        "y": 40,
-        "wires": [
-            [
-                "8f8c4116f440c47f",
-                "29f1fbad4ee5f5da"
-            ]
-        ]
-    },
-    {
-        "id": "8f8c4116f440c47f",
-        "type": "sqlite",
-        "z": "e42d6a5f6b98c086",
-        "mydb": "sqlite-config",
-        "sqlquery": "msg.topic",
-        "sql": "",
-        "name": "barragem.db",
-        "x": 960,
-        "y": 40,
-        "wires": [
-            [
-                "29f1fbad4ee5f5da"
-            ]
-        ]
-    },
-    {
-        "id": "29f1fbad4ee5f5da",
-        "type": "debug",
-        "z": "e42d6a5f6b98c086",
-        "name": "db return",
-        "active": false,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "true",
-        "targetType": "full",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 1140,
-        "y": 40,
-        "wires": []
-    },
-    {
-        "id": "7be9475b6f54ac4f",
-        "type": "function",
-        "z": "e42d6a5f6b98c086",
-        "name": "para gráfico (todas as séries)",
-        "func": "// ui_chart usa msg.topic como nome da série.\n// vamos usar 'S1', 'S2', ...\n\nmsg.topic   = msg.chartTopic;\nmsg.payload = msg.chartPayload;\nreturn msg;",
-        "outputs": 1,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 720,
-        "y": 100,
-        "wires": [
-            [
-                "8c922896510d0aeb"
-            ]
-        ]
-    },
-    {
-        "id": "8c922896510d0aeb",
-        "type": "ui_chart",
-        "z": "e42d6a5f6b98c086",
-        "name": "Histórico geral",
-        "group": "0c2501dd7423df29",
-        "order": 1,
-        "width": 12,
-        "height": 6,
-        "label": "Nível (mm) - todos os sensores",
-        "chartType": "line",
-        "legend": "true",
-        "xformat": "HH:mm:ss",
-        "interpolate": "linear",
-        "nodata": "sem dados ainda",
-        "dot": false,
-        "ymin": "0",
-        "ymax": "300",
-        "removeOlder": "60",
-        "removeOlderPoints": "",
-        "removeOlderUnit": "60",
-        "cutout": 0,
-        "useOneColor": false,
-        "colors": [
-            "#1f77b4",
-            "#ff7f0e",
-            "#2ca02c",
-            "#d62728"
-        ],
-        "outputs": 1,
-        "x": 960,
-        "y": 100,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "6aeda21b3bb76c25",
-        "type": "switch",
-        "z": "e42d6a5f6b98c086",
-        "name": "rotear p/ S1..S4",
-        "property": "sensor_id",
-        "propertyType": "msg",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "t": "eq",
-                "v": "2",
-                "vt": "num"
-            },
-            {
-                "t": "eq",
-                "v": "3",
-                "vt": "num"
-            },
-            {
-                "t": "eq",
-                "v": "4",
-                "vt": "num"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 4,
-        "x": 670,
-        "y": 200,
-        "wires": [
-            [
-                "37c29490bf9b5b40"
-            ],
-            [
-                "42c4f3f9198b1f84"
-            ],
-            [
-                "415a1a7e8146e667"
-            ],
-            [
-                "9830d6d91c7eb299"
-            ]
-        ]
-    },
-    {
-        "id": "37c29490bf9b5b40",
-        "type": "change",
-        "z": "e42d6a5f6b98c086",
-        "name": "para gauge S1",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "mm",
-                "tot": "msg"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "S1",
-                "tot": "str"
-            }
-        ],
-        "x": 890,
-        "y": 180,
-        "wires": [
-            [
-                "c7fbc4f191e61e26"
-            ]
-        ]
-    },
-    {
-        "id": "42c4f3f9198b1f84",
-        "type": "change",
-        "z": "e42d6a5f6b98c086",
-        "name": "para gauge S2",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "mm",
-                "tot": "msg"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "S2",
-                "tot": "str"
-            }
-        ],
-        "x": 890,
-        "y": 220,
-        "wires": [
-            [
-                "14e3e4c784c71920"
-            ]
-        ]
-    },
-    {
-        "id": "415a1a7e8146e667",
-        "type": "change",
-        "z": "e42d6a5f6b98c086",
-        "name": "para gauge S3",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "mm",
-                "tot": "msg"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "S3",
-                "tot": "str"
-            }
-        ],
-        "x": 890,
-        "y": 260,
-        "wires": [
-            [
-                "27f8c6a3f7cb157b"
-            ]
-        ]
-    },
-    {
-        "id": "9830d6d91c7eb299",
-        "type": "change",
-        "z": "e42d6a5f6b98c086",
-        "name": "para gauge S4",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "mm",
-                "tot": "msg"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "S4",
-                "tot": "str"
-            }
-        ],
-        "x": 890,
-        "y": 300,
-        "wires": [
-            [
-                "665288591e02c17c"
-            ]
-        ]
-    },
-    {
-        "id": "c7fbc4f191e61e26",
-        "type": "ui_gauge",
-        "z": "e42d6a5f6b98c086",
-        "name": "Nível S1",
-        "group": "488759e8d79c1e75",
-        "order": 1,
-        "width": 6,
-        "height": 3,
-        "gtype": "semicircle",
-        "title": "Nível atual S1",
-        "label": "mm",
-        "format": "{{value | number:2}}",
-        "min": 0,
-        "max": "300",
-        "colors": [
-            "#00b500",
-            "#e6e600",
-            "#ca3838"
-        ],
-        "seg1": "",
-        "seg2": "",
-        "x": 1110,
-        "y": 180,
-        "wires": []
-    },
-    {
-        "id": "14e3e4c784c71920",
-        "type": "ui_gauge",
-        "z": "e42d6a5f6b98c086",
-        "name": "Nível S2",
-        "group": "e07a6b9d84e70fee",
-        "order": 1,
-        "width": 6,
-        "height": 3,
-        "gtype": "semicircle",
-        "title": "Nível atual S2",
-        "label": "mm",
-        "format": "{{value | number:2}}",
-        "min": 0,
-        "max": "300",
-        "colors": [
-            "#00b500",
-            "#e6e600",
-            "#ca3838"
-        ],
-        "seg1": "",
-        "seg2": "",
-        "x": 1110,
-        "y": 220,
-        "wires": []
-    },
-    {
-        "id": "27f8c6a3f7cb157b",
-        "type": "ui_gauge",
-        "z": "e42d6a5f6b98c086",
-        "name": "Nível S3",
-        "group": "d547243e8e717541",
-        "order": 1,
-        "width": 6,
-        "height": 3,
-        "gtype": "semicircle",
-        "title": "Nível atual S3",
-        "label": "mm",
-        "format": "{{value | number:2}}",
-        "min": 0,
-        "max": "300",
-        "colors": [
-            "#00b500",
-            "#e6e600",
-            "#ca3838"
-        ],
-        "seg1": "",
-        "seg2": "",
-        "x": 1110,
-        "y": 260,
-        "wires": []
-    },
-    {
-        "id": "665288591e02c17c",
-        "type": "ui_gauge",
-        "z": "e42d6a5f6b98c086",
-        "name": "Nível S4",
-        "group": "a84aa508763d9d19",
-        "order": 1,
-        "width": 6,
-        "height": 3,
-        "gtype": "semicircle",
-        "title": "Nível atual S4",
-        "label": "mm",
-        "format": "{{value | number:2}}",
-        "min": 0,
-        "max": "300",
-        "colors": [
-            "#00b500",
-            "#e6e600",
-            "#ca3838"
-        ],
-        "seg1": "",
-        "seg2": "",
-        "x": 1110,
-        "y": 300,
-        "wires": []
-    },
-    {
-        "id": "9c9f59548af76a22",
-        "type": "inject",
-        "z": "e42d6a5f6b98c086",
-        "name": "histórico S1",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "SELECT ts, mm FROM readings WHERE sensor_id = 1 ORDER BY ts DESC LIMIT 20;",
-        "x": 190,
-        "y": 380,
-        "wires": [
-            [
-                "5eb83bfa8097470a"
-            ]
-        ]
-    },
-    {
-        "id": "5eb83bfa8097470a",
-        "type": "sqlite",
-        "z": "e42d6a5f6b98c086",
-        "mydb": "sqlite-config",
-        "sqlquery": "msg.topic",
-        "sql": "",
-        "name": "barragem.db (hist S1)",
-        "x": 440,
-        "y": 380,
-        "wires": [
-            [
-                "ab12a2381a0330c3"
-            ]
-        ]
-    },
-    {
-        "id": "ab12a2381a0330c3",
-        "type": "ui_template",
-        "z": "e42d6a5f6b98c086",
-        "group": "488759e8d79c1e75",
-        "name": "Histórico S1",
-        "order": 2,
-        "width": 6,
-        "height": 5,
-        "format": "<table style=\"width:100%; font-size:12px;\">\n  <tr>\n    <th>#</th>\n    <th>Data/Hora</th>\n    <th>Nível (mm)</th>\n  </tr>\n  <tr ng-repeat=\"linha in msg.payload track by $index\">\n    <td>{{$index}}</td>\n    <td>{{ (linha.ts | date:'dd/MM/yyyy HH:mm:ss') }}</td>\n    <td>{{ linha.mm | number:2 }}</td>\n  </tr>\n</table>",
-        "x": 680,
-        "y": 380,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "a79ac55f5ecd8acb",
-        "type": "inject",
-        "z": "e42d6a5f6b98c086",
-        "name": "histórico S2",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "SELECT ts, mm FROM readings WHERE sensor_id = 2 ORDER BY ts DESC LIMIT 20;",
-        "x": 190,
-        "y": 440,
-        "wires": [
-            [
-                "c0caaf300122fda2"
-            ]
-        ]
-    },
-    {
-        "id": "c0caaf300122fda2",
-        "type": "sqlite",
-        "z": "e42d6a5f6b98c086",
-        "mydb": "sqlite-config",
-        "sqlquery": "msg.topic",
-        "sql": "",
-        "name": "barragem.db (hist S2)",
-        "x": 440,
-        "y": 440,
-        "wires": [
-            [
-                "2d3bdca8c6ceff80"
-            ]
-        ]
-    },
-    {
-        "id": "2d3bdca8c6ceff80",
-        "type": "ui_template",
-        "z": "e42d6a5f6b98c086",
-        "group": "e07a6b9d84e70fee",
-        "name": "Histórico S2",
-        "order": 2,
-        "width": 6,
-        "height": 5,
-        "format": "<table style=\"width:100%; font-size:12px;\">\n  <tr>\n    <th>#</th>\n    <th>Data/Hora</th>\n    <th>Nível (mm)</th>\n  </tr>\n  <tr ng-repeat=\"linha in msg.payload track by $index\">\n    <td>{{$index}}</td>\n    <td>{{ (linha.ts | date:'dd/MM/yyyy HH:mm:ss') }}</td>\n    <td>{{ linha.mm | number:2 }}</td>\n  </tr>\n</table>",
-        "x": 680,
-        "y": 440,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "86ee3b2b7d99acc6",
-        "type": "inject",
-        "z": "e42d6a5f6b98c086",
-        "name": "histórico S3",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "SELECT ts, mm FROM readings WHERE sensor_id = 3 ORDER BY ts DESC LIMIT 20;",
-        "x": 190,
-        "y": 500,
-        "wires": [
-            [
-                "1aaafa1a2b9780e5"
-            ]
-        ]
-    },
-    {
-        "id": "1aaafa1a2b9780e5",
-        "type": "sqlite",
-        "z": "e42d6a5f6b98c086",
-        "mydb": "sqlite-config",
-        "sqlquery": "msg.topic",
-        "sql": "",
-        "name": "barragem.db (hist S3)",
-        "x": 440,
-        "y": 500,
-        "wires": [
-            [
-                "5afc74535c6bc1a2"
-            ]
-        ]
-    },
-    {
-        "id": "5afc74535c6bc1a2",
-        "type": "ui_template",
-        "z": "e42d6a5f6b98c086",
-        "group": "d547243e8e717541",
-        "name": "Histórico S3",
-        "order": 2,
-        "width": 6,
-        "height": 5,
-        "format": "<table style=\"width:100%; font-size:12px;\">\n  <tr>\n    <th>#</th>\n    <th>Data/Hora</th>\n    <th>Nível (mm)</th>\n  </tr>\n  <tr ng-repeat=\"linha in msg.payload track by $index\">\n    <td>{{$index}}</td>\n    <td>{{ (linha.ts | date:'dd/MM/yyyy HH:mm:ss') }}</td>\n    <td>{{ linha.mm | number:2 }}</td>\n  </tr>\n</table>",
-        "x": 680,
-        "y": 500,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "10c1f20c61265a87",
-        "type": "inject",
-        "z": "e42d6a5f6b98c086",
-        "name": "histórico S4",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "SELECT ts, mm FROM readings WHERE sensor_id = 4 ORDER BY ts DESC LIMIT 20;",
-        "x": 190,
-        "y": 560,
-        "wires": [
-            [
-                "affb193e28dcf2af"
-            ]
-        ]
-    },
-    {
-        "id": "affb193e28dcf2af",
-        "type": "sqlite",
-        "z": "e42d6a5f6b98c086",
-        "mydb": "sqlite-config",
-        "sqlquery": "msg.topic",
-        "sql": "",
-        "name": "barragem.db (hist S4)",
-        "x": 440,
-        "y": 560,
-        "wires": [
-            [
-                "f5ac07105ee12db5"
-            ]
-        ]
-    },
-    {
-        "id": "f5ac07105ee12db5",
-        "type": "ui_template",
-        "z": "e42d6a5f6b98c086",
-        "group": "a84aa508763d9d19",
-        "name": "Histórico S4",
-        "order": 2,
-        "width": 6,
-        "height": 5,
-        "format": "<table style=\"width:100%; font-size:12px;\">\n  <tr>\n    <th>#</th>\n    <th>Data/Hora</th>\n    <th>Nível (mm)</th>\n  </tr>\n  <tr ng-repeat=\"linha in msg.payload track by $index\">\n    <td>{{$index}}</td>\n    <td>{{ (linha.ts | date:'dd/MM/yyyy HH:mm:ss') }}</td>\n    <td>{{ linha.mm | number:2 }}</td>\n  </tr>\n</table>",
-        "x": 680,
-        "y": 560,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "b6dd4c9f4c04868d",
-        "type": "inject",
-        "z": "e42d6a5f6b98c086",
-        "name": "CRIAR TABELA readings (rodar 1x)",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "CREATE TABLE IF NOT EXISTS readings (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  sensor_id INTEGER NOT NULL,\n  ts INTEGER NOT NULL,\n  mm REAL\n);\nCREATE INDEX IF NOT EXISTS idx_readings_sensor_ts\n  ON readings(sensor_id, ts);",
-        "x": 260,
-        "y": 640,
-        "wires": [
-            [
-                "8f8c4116f440c47f"
-            ]
-        ]
-    },
-    {
-        "id": "44535d6596f6e3dc",
-        "type": "inject",
-        "z": "e42d6a5f6b98c086",
-        "name": "simular leitura S1",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            },
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "barragem/nivel/1",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 200,
-        "wires": [
-            [
-                "f91e4f32b5163c8a"
-            ]
-        ]
-    },
-    {
-        "id": "8a40271d2b03d749",
-        "type": "inject",
-        "z": "e42d6a5f6b98c086",
-        "name": "simular leitura S2",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            },
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "barragem/nivel/2",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 240,
-        "wires": [
-            [
-                "f91e4f32b5163c8a"
-            ]
-        ]
-    },
-    {
-        "id": "4ec64c6703c0ec73",
-        "type": "inject",
-        "z": "e42d6a5f6b98c086",
-        "name": "simular leitura S3",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            },
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "barragem/nivel/3",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 280,
-        "wires": [
-            [
-                "f91e4f32b5163c8a"
-            ]
-        ]
-    },
-    {
-        "id": "987a629ea6f894bf",
-        "type": "inject",
-        "z": "e42d6a5f6b98c086",
-        "name": "simular leitura S4",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            },
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "barragem/nivel/4",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 320,
-        "wires": [
-            [
-                "f91e4f32b5163c8a"
-            ]
-        ]
-    },
-    {
-        "id": "mqtt-broker-config",
-        "type": "mqtt-broker",
-        "name": "barragem-monitoramento",
-        "broker": "barragem-monitoramento",
-        "port": "1883",
-        "clientid": "",
-        "autoConnect": true,
-        "usetls": false,
-        "protocolVersion": "4",
-        "keepalive": "60",
-        "cleansession": true,
-        "birthTopic": "",
-        "birthQos": "0",
-        "birthPayload": "",
-        "birthMsg": {},
-        "closeTopic": "",
-        "closeQos": "0",
-        "closePayload": "",
-        "closeMsg": {},
-        "willTopic": "",
-        "willQos": "0",
-        "willPayload": "",
-        "willMsg": {},
-        "sessionExpiry": ""
-    },
-    {
-        "id": "sqlite-config",
-        "type": "sqlitedb",
-        "db": "C:\\\\Users\\\\alfre\\\\mqtt-nodered-sqlite\\\\barragem.db",
-        "mode": "RWC"
-    },
-    {
-        "id": "0c2501dd7423df29",
-        "type": "ui_group",
-        "name": "Visão Geral",
-        "tab": "ui-tab-barragem",
-        "order": 5,
-        "disp": true,
-        "width": "12",
-        "collapse": false
-    },
-    {
-        "id": "488759e8d79c1e75",
-        "type": "ui_group",
-        "name": "Sensor 1",
-        "tab": "ui-tab-barragem",
-        "order": 1,
-        "disp": true,
-        "width": "6",
-        "collapse": false
-    },
-    {
-        "id": "e07a6b9d84e70fee",
-        "type": "ui_group",
-        "name": "Sensor 2",
-        "tab": "ui-tab-barragem",
-        "order": 2,
-        "disp": true,
-        "width": "6",
-        "collapse": false
-    },
-    {
-        "id": "d547243e8e717541",
-        "type": "ui_group",
-        "name": "Sensor 3",
-        "tab": "ui-tab-barragem",
-        "order": 3,
-        "disp": true,
-        "width": "6",
-        "collapse": false
-    },
-    {
-        "id": "a84aa508763d9d19",
-        "type": "ui_group",
-        "name": "Sensor 4",
-        "tab": "ui-tab-barragem",
-        "order": 4,
-        "disp": true,
-        "width": "6",
-        "collapse": false
-    },
-    {
-        "id": "ui-tab-barragem",
-        "type": "ui_tab",
-        "name": "Barragem",
-        "icon": "water",
-        "disabled": false,
-        "hidden": false
-    },
-    {
-        "id": "3b7ad82b0ecf069c",
-        "type": "global-config",
-        "env": [],
-        "modules": {
-            "node-red-node-sqlite": "1.1.0",
-            "node-red-dashboard": "3.6.5"
-        }
+  {
+    "id": "ba0f36c8374298bc",
+    "type": "tab",
+    "label": "Barrage 4 sensores",
+    "disabled": false,
+    "info": "Fluxo 4 sensores: MQTT -> processar -> SQLite -> Dashboard por sensor + visão geral"
+  },
+  {
+    "id": "cb669acdeeeff4d5",
+    "type": "mqtt in",
+    "z": "ba0f36c8374298bc",
+    "name": "barragem/nivel/#",
+    "topic": "barragem/nivel/#",
+    "qos": "1",
+    "datatype": "auto-detect",
+    "broker": "334dab23d77ac4ee",
+    "nl": false,
+    "rap": false,
+    "rh": 0,
+    "inputs": 0,
+    "x": 160,
+    "y": 80,
+    "wires": [
+      [
+        "121e7ba4723234ec"
+      ]
+    ]
+  },
+  {
+    "id": "121e7ba4723234ec",
+    "type": "function",
+    "z": "ba0f36c8374298bc",
+    "name": "processar leitura",
+    "func": "const parts = (msg.topic || \"\").split(\"/\");\nconst sensorId = parseInt(parts[2], 10);\nif (!Number.isInteger(sensorId)) return null;\n\nconst valor_mm = parseFloat(msg.payload);\nif (!Number.isFinite(valor_mm)) return null;\n\nmsg.sensor_id = sensorId;\nmsg.mm = valor_mm;\nmsg.ts = Date.now();\nmsg.chartTopic = \"S\" + sensorId;\nmsg.chartPayload = valor_mm;\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 390,
+    "y": 80,
+    "wires": [
+      [
+        "156ead4bcd88c67f",
+        "72b37f9ac2fa10f2",
+        "5e1ebdca23640900"
+      ]
+    ]
+  },
+  {
+    "id": "156ead4bcd88c67f",
+    "type": "function",
+    "z": "ba0f36c8374298bc",
+    "name": "montar INSERT -> readings (robusto)",
+    "func": "const sid = Number(msg.sensor_id);\nconst ts = Number(msg.ts);\nconst mm = Number(msg.mm);\n\nif (!Number.isInteger(sid)) return null;\nif (!Number.isFinite(ts) || ts <= 0) return null;\nif (!Number.isFinite(mm)) return null;\n\nmsg.topic = `INSERT INTO readings(sensor_id, ts, mm) VALUES (${sid}, ${ts}, ${mm});`;\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 730,
+    "y": 40,
+    "wires": [
+      [
+        "e666494c00fa9deb"
+      ]
+    ]
+  },
+  {
+    "id": "e666494c00fa9deb",
+    "type": "sqlite",
+    "z": "ba0f36c8374298bc",
+    "mydb": "sqlite-config",
+    "sqlquery": "msg.topic",
+    "sql": "",
+    "name": "barragem.db",
+    "x": 960,
+    "y": 40,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "72b37f9ac2fa10f2",
+    "type": "function",
+    "z": "ba0f36c8374298bc",
+    "name": "para gráfico (todas as séries)",
+    "func": "msg.topic = msg.chartTopic;\nmsg.payload = msg.chartPayload;\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 720,
+    "y": 100,
+    "wires": [
+      [
+        "b27e55af283dc08b"
+      ]
+    ]
+  },
+  {
+    "id": "b27e55af283dc08b",
+    "type": "ui_chart",
+    "z": "ba0f36c8374298bc",
+    "name": "Histórico geral",
+    "group": "0c2501dd7423df29",
+    "order": 1,
+    "width": 12,
+    "height": 6,
+    "label": "Nível (mm) - todos os sensores",
+    "chartType": "line",
+    "legend": "true",
+    "xformat": "HH:mm:ss",
+    "interpolate": "linear",
+    "nodata": "sem dados ainda",
+    "dot": false,
+    "ymin": "0",
+    "ymax": "300",
+    "removeOlder": "60",
+    "removeOlderPoints": "",
+    "removeOlderUnit": "60",
+    "cutout": 0,
+    "useOneColor": false,
+    "colors": [
+      "#1f77b4",
+      "#ff7f0e",
+      "#2ca02c",
+      "#d62728"
+    ],
+    "outputs": 1,
+    "x": 960,
+    "y": 100,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "5e1ebdca23640900",
+    "type": "switch",
+    "z": "ba0f36c8374298bc",
+    "name": "rotear p/ S1..S4",
+    "property": "sensor_id",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "eq",
+        "v": "1",
+        "vt": "num"
+      },
+      {
+        "t": "eq",
+        "v": "2",
+        "vt": "num"
+      },
+      {
+        "t": "eq",
+        "v": "3",
+        "vt": "num"
+      },
+      {
+        "t": "eq",
+        "v": "4",
+        "vt": "num"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 4,
+    "x": 670,
+    "y": 200,
+    "wires": [
+      [
+        "dd37e8010262e0ff"
+      ],
+      [
+        "e8449f96646ff393"
+      ],
+      [
+        "aa7c5d23b648feac"
+      ],
+      [
+        "5aa733ae5b9803ad"
+      ]
+    ]
+  },
+  {
+    "id": "dd37e8010262e0ff",
+    "type": "change",
+    "z": "ba0f36c8374298bc",
+    "name": "para gauge S1",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "mm",
+        "tot": "msg"
+      },
+      {
+        "t": "set",
+        "p": "topic",
+        "pt": "msg",
+        "to": "S1",
+        "tot": "str"
+      }
+    ],
+    "x": 890,
+    "y": 180,
+    "wires": [
+      [
+        "e46a862a088da1bb"
+      ]
+    ]
+  },
+  {
+    "id": "e8449f96646ff393",
+    "type": "change",
+    "z": "ba0f36c8374298bc",
+    "name": "para gauge S2",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "mm",
+        "tot": "msg"
+      },
+      {
+        "t": "set",
+        "p": "topic",
+        "pt": "msg",
+        "to": "S2",
+        "tot": "str"
+      }
+    ],
+    "x": 890,
+    "y": 220,
+    "wires": [
+      [
+        "27436eef62054b78"
+      ]
+    ]
+  },
+  {
+    "id": "aa7c5d23b648feac",
+    "type": "change",
+    "z": "ba0f36c8374298bc",
+    "name": "para gauge S3",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "mm",
+        "tot": "msg"
+      },
+      {
+        "t": "set",
+        "p": "topic",
+        "pt": "msg",
+        "to": "S3",
+        "tot": "str"
+      }
+    ],
+    "x": 890,
+    "y": 260,
+    "wires": [
+      [
+        "46a9aa21db463e3b"
+      ]
+    ]
+  },
+  {
+    "id": "5aa733ae5b9803ad",
+    "type": "change",
+    "z": "ba0f36c8374298bc",
+    "name": "para gauge S4",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "mm",
+        "tot": "msg"
+      },
+      {
+        "t": "set",
+        "p": "topic",
+        "pt": "msg",
+        "to": "S4",
+        "tot": "str"
+      }
+    ],
+    "x": 890,
+    "y": 300,
+    "wires": [
+      [
+        "0a5aa98188c542ea"
+      ]
+    ]
+  },
+  {
+    "id": "e46a862a088da1bb",
+    "type": "ui_gauge",
+    "z": "ba0f36c8374298bc",
+    "name": "Nível S1",
+    "group": "488759e8d79c1e75",
+    "order": 1,
+    "width": 6,
+    "height": 3,
+    "gtype": "semicircle",
+    "title": "Nível atual S1",
+    "label": "mm",
+    "format": "{{value | number:2}}",
+    "min": 0,
+    "max": "300",
+    "colors": [
+      "#00b500",
+      "#e6e600",
+      "#ca3838"
+    ],
+    "seg1": "",
+    "seg2": "",
+    "x": 1110,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "27436eef62054b78",
+    "type": "ui_gauge",
+    "z": "ba0f36c8374298bc",
+    "name": "Nível S2",
+    "group": "e07a6b9d84e70fee",
+    "order": 1,
+    "width": 6,
+    "height": 3,
+    "gtype": "semicircle",
+    "title": "Nível atual S2",
+    "label": "mm",
+    "format": "{{value | number:2}}",
+    "min": 0,
+    "max": "300",
+    "colors": [
+      "#00b500",
+      "#e6e600",
+      "#ca3838"
+    ],
+    "seg1": "",
+    "seg2": "",
+    "x": 1110,
+    "y": 220,
+    "wires": []
+  },
+  {
+    "id": "46a9aa21db463e3b",
+    "type": "ui_gauge",
+    "z": "ba0f36c8374298bc",
+    "name": "Nível S3",
+    "group": "d547243e8e717541",
+    "order": 1,
+    "width": 6,
+    "height": 3,
+    "gtype": "semicircle",
+    "title": "Nível atual S3",
+    "label": "mm",
+    "format": "{{value | number:2}}",
+    "min": 0,
+    "max": "300",
+    "colors": [
+      "#00b500",
+      "#e6e600",
+      "#ca3838"
+    ],
+    "seg1": "",
+    "seg2": "",
+    "x": 1110,
+    "y": 260,
+    "wires": []
+  },
+  {
+    "id": "0a5aa98188c542ea",
+    "type": "ui_gauge",
+    "z": "ba0f36c8374298bc",
+    "name": "Nível S4",
+    "group": "a84aa508763d9d19",
+    "order": 1,
+    "width": 6,
+    "height": 3,
+    "gtype": "semicircle",
+    "title": "Nível atual S4",
+    "label": "mm",
+    "format": "{{value | number:2}}",
+    "min": 0,
+    "max": "300",
+    "colors": [
+      "#00b500",
+      "#e6e600",
+      "#ca3838"
+    ],
+    "seg1": "",
+    "seg2": "",
+    "x": 1110,
+    "y": 300,
+    "wires": []
+  },
+
+  {
+    "id": "64e503466b37b9e5",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "histórico S1 (10s)",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "10",
+    "once": true,
+    "onceDelay": 0.1,
+    "topic": "SELECT ts, mm FROM readings WHERE sensor_id = 1 ORDER BY ts DESC LIMIT 20;",
+    "x": 190,
+    "y": 380,
+    "wires": [
+      [
+        "e4035e9185e946fe"
+      ]
+    ]
+  },
+  {
+    "id": "e4035e9185e946fe",
+    "type": "sqlite",
+    "z": "ba0f36c8374298bc",
+    "mydb": "sqlite-config",
+    "sqlquery": "msg.topic",
+    "sql": "",
+    "name": "barragem.db (hist S1)",
+    "x": 440,
+    "y": 380,
+    "wires": [
+      [
+        "29dd1ddc26dddfd6"
+      ]
+    ]
+  },
+  {
+    "id": "29dd1ddc26dddfd6",
+    "type": "ui_template",
+    "z": "ba0f36c8374298bc",
+    "group": "488759e8d79c1e75",
+    "name": "Histórico S1",
+    "order": 2,
+    "width": 6,
+    "height": 5,
+    "format": "<table style=\"width:100%; font-size:12px;\"><tr><th>#</th><th>Data/Hora</th><th>Nível (mm)</th></tr><tr ng-repeat=\"linha in msg.payload track by $index\"><td>{{$index}}</td><td>{{ (linha.ts | date:'dd/MM/yyyy HH:mm:ss') }}</td><td>{{ linha.mm | number:2 }}</td></tr></table>",
+    "x": 690,
+    "y": 380,
+    "wires": [
+      []
+    ]
+  },
+
+  {
+    "id": "8a7f3d46bd97daea",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "histórico S2 (10s)",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "10",
+    "once": true,
+    "onceDelay": 0.1,
+    "topic": "SELECT ts, mm FROM readings WHERE sensor_id = 2 ORDER BY ts DESC LIMIT 20;",
+    "x": 190,
+    "y": 440,
+    "wires": [
+      [
+        "d681c4e327b4a2b0"
+      ]
+    ]
+  },
+  {
+    "id": "d681c4e327b4a2b0",
+    "type": "sqlite",
+    "z": "ba0f36c8374298bc",
+    "mydb": "sqlite-config",
+    "sqlquery": "msg.topic",
+    "sql": "",
+    "name": "barragem.db (hist S2)",
+    "x": 440,
+    "y": 440,
+    "wires": [
+      [
+        "db4ffa7737c18960"
+      ]
+    ]
+  },
+  {
+    "id": "db4ffa7737c18960",
+    "type": "ui_template",
+    "z": "ba0f36c8374298bc",
+    "group": "e07a6b9d84e70fee",
+    "name": "Histórico S2",
+    "order": 2,
+    "width": 6,
+    "height": 5,
+    "format": "<table style=\"width:100%; font-size:12px;\"><tr><th>#</th><th>Data/Hora</th><th>Nível (mm)</th></tr><tr ng-repeat=\"linha in msg.payload track by $index\"><td>{{$index}}</td><td>{{ (linha.ts | date:'dd/MM/yyyy HH:mm:ss') }}</td><td>{{ linha.mm | number:2 }}</td></tr></table>",
+    "x": 690,
+    "y": 440,
+    "wires": [
+      []
+    ]
+  },
+
+  {
+    "id": "05720391927afd88",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "histórico S3 (10s)",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "10",
+    "once": true,
+    "onceDelay": 0.1,
+    "topic": "SELECT ts, mm FROM readings WHERE sensor_id = 3 ORDER BY ts DESC LIMIT 20;",
+    "x": 190,
+    "y": 500,
+    "wires": [
+      [
+        "5c335bdcb81e99c1"
+      ]
+    ]
+  },
+  {
+    "id": "5c335bdcb81e99c1",
+    "type": "sqlite",
+    "z": "ba0f36c8374298bc",
+    "mydb": "sqlite-config",
+    "sqlquery": "msg.topic",
+    "sql": "",
+    "name": "barragem.db (hist S3)",
+    "x": 440,
+    "y": 500,
+    "wires": [
+      [
+        "55dc9be4ccbb16a4"
+      ]
+    ]
+  },
+  {
+    "id": "55dc9be4ccbb16a4",
+    "type": "ui_template",
+    "z": "ba0f36c8374298bc",
+    "group": "d547243e8e717541",
+    "name": "Histórico S3",
+    "order": 2,
+    "width": 6,
+    "height": 5,
+    "format": "<table style=\"width:100%; font-size:12px;\"><tr><th>#</th><th>Data/Hora</th><th>Nível (mm)</th></tr><tr ng-repeat=\"linha in msg.payload track by $index\"><td>{{$index}}</td><td>{{ (linha.ts | date:'dd/MM/yyyy HH:mm:ss') }}</td><td>{{ linha.mm | number:2 }}</td></tr></table>",
+    "x": 690,
+    "y": 500,
+    "wires": [
+      []
+    ]
+  },
+
+  {
+    "id": "0ecbb1c2bb27218a",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "histórico S4 (10s)",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "10",
+    "once": true,
+    "onceDelay": 0.1,
+    "topic": "SELECT ts, mm FROM readings WHERE sensor_id = 4 ORDER BY ts DESC LIMIT 20;",
+    "x": 190,
+    "y": 560,
+    "wires": [
+      [
+        "fcba359ec89da858"
+      ]
+    ]
+  },
+  {
+    "id": "fcba359ec89da858",
+    "type": "sqlite",
+    "z": "ba0f36c8374298bc",
+    "mydb": "sqlite-config",
+    "sqlquery": "msg.topic",
+    "sql": "",
+    "name": "barragem.db (hist S4)",
+    "x": 440,
+    "y": 560,
+    "wires": [
+      [
+        "18d6348e2b6b79d4"
+      ]
+    ]
+  },
+  {
+    "id": "18d6348e2b6b79d4",
+    "type": "ui_template",
+    "z": "ba0f36c8374298bc",
+    "group": "a84aa508763d9d19",
+    "name": "Histórico S4",
+    "order": 2,
+    "width": 6,
+    "height": 5,
+    "format": "<table style=\"width:100%; font-size:12px;\"><tr><th>#</th><th>Data/Hora</th><th>Nível (mm)</th></tr><tr ng-repeat=\"linha in msg.payload track by $index\"><td>{{$index}}</td><td>{{ (linha.ts | date:'dd/MM/yyyy HH:mm:ss') }}</td><td>{{ linha.mm | number:2 }}</td></tr></table>",
+    "x": 690,
+    "y": 560,
+    "wires": [
+      []
+    ]
+  },
+
+  {
+    "id": "47c8c3c568969c42",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "CRIAR TABELA readings (rodar 1x)",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "CREATE TABLE IF NOT EXISTS readings ( id INTEGER PRIMARY KEY AUTOINCREMENT, sensor_id INTEGER NOT NULL, ts INTEGER NOT NULL, mm REAL );",
+    "x": 260,
+    "y": 640,
+    "wires": [
+      [
+        "e666494c00fa9deb"
+      ]
+    ]
+  },
+  {
+    "id": "c1b8a2a2f3a44f01",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "CRIAR INDEX readings (rodar 1x)",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "CREATE INDEX IF NOT EXISTS idx_readings_sensor_ts ON readings(sensor_id, ts);",
+    "x": 270,
+    "y": 680,
+    "wires": [
+      [
+        "e666494c00fa9deb"
+      ]
+    ]
+  },
+
+  {
+    "id": "bfdf88218e31dbac",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "LIMPAR dados antigos (manter 90 dias) 00:05",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "05 00 * * *",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "DELETE FROM readings WHERE ts < (strftime('%s','now','localtime') - 90*24*3600) * 1000;",
+    "x": 360,
+    "y": 720,
+    "wires": [
+      [
+        "e666494c00fa9deb"
+      ]
+    ]
+  },
+
+  {
+    "id": "8caeb0bea94f5cd7",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "simular leitura S1",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      },
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "barragem/nivel/1",
+    "payload": "123",
+    "payloadType": "num",
+    "x": 190,
+    "y": 200,
+    "wires": [
+      [
+        "121e7ba4723234ec"
+      ]
+    ]
+  },
+  {
+    "id": "d871927cd70fedf5",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "simular leitura S2",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      },
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "barragem/nivel/2",
+    "payload": "189",
+    "payloadType": "num",
+    "x": 190,
+    "y": 240,
+    "wires": [
+      [
+        "121e7ba4723234ec"
+      ]
+    ]
+  },
+  {
+    "id": "22606379e99df139",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "simular leitura S3",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      },
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "barragem/nivel/3",
+    "payload": "175",
+    "payloadType": "num",
+    "x": 190,
+    "y": 280,
+    "wires": [
+      [
+        "121e7ba4723234ec"
+      ]
+    ]
+  },
+  {
+    "id": "57c7d90d1b33ae16",
+    "type": "inject",
+    "z": "ba0f36c8374298bc",
+    "name": "simular leitura S4",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      },
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "barragem/nivel/4",
+    "payload": "170",
+    "payloadType": "num",
+    "x": 190,
+    "y": 320,
+    "wires": [
+      [
+        "121e7ba4723234ec"
+      ]
+    ]
+  },
+
+  {
+    "id": "334dab23d77ac4ee",
+    "type": "mqtt-broker",
+    "name": "barragem-monitoramento",
+    "broker": "v6bf51fb.ala.us-east-1.emqxsl.com",
+    "port": "8883",
+    "tls": "a8fd955a022a6efb",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": true,
+    "protocolVersion": "4",
+    "keepalive": "100",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthRetain": "false",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closeRetain": "false",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willRetain": "false",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "sqlite-config",
+    "type": "sqlitedb",
+    "db": "C:\\barragem\\data\\barragem.db",
+    "mode": "RWC"
+  },
+  {
+    "id": "0c2501dd7423df29",
+    "type": "ui_group",
+    "name": "Visão Geral",
+    "tab": "ui-tab-barragem",
+    "order": 5,
+    "disp": true,
+    "width": "12",
+    "collapse": false
+  },
+  {
+    "id": "488759e8d79c1e75",
+    "type": "ui_group",
+    "name": "Sensor 1",
+    "tab": "ui-tab-barragem",
+    "order": 1,
+    "disp": true,
+    "width": "6",
+    "collapse": false
+  },
+  {
+    "id": "e07a6b9d84e70fee",
+    "type": "ui_group",
+    "name": "Sensor 2",
+    "tab": "ui-tab-barragem",
+    "order": 2,
+    "disp": true,
+    "width": "6",
+    "collapse": false
+  },
+  {
+    "id": "d547243e8e717541",
+    "type": "ui_group",
+    "name": "Sensor 3",
+    "tab": "ui-tab-barragem",
+    "order": 3,
+    "disp": true,
+    "width": "6",
+    "collapse": false
+  },
+  {
+    "id": "a84aa508763d9d19",
+    "type": "ui_group",
+    "name": "Sensor 4",
+    "tab": "ui-tab-barragem",
+    "order": 4,
+    "disp": true,
+    "width": "6",
+    "collapse": false
+  },
+  {
+    "id": "a8fd955a022a6efb",
+    "type": "tls-config",
+    "name": "emqx-tls",
+    "cert": "",
+    "key": "",
+    "ca": "",
+    "certname": "",
+    "keyname": "",
+    "caname": "ca_emqx.pem",
+    "servername": "",
+    "verifyservercert": true,
+    "alpnprotocol": ""
+  },
+  {
+    "id": "ui-tab-barragem",
+    "type": "ui_tab",
+    "name": "Barragem",
+    "icon": "water",
+    "disabled": false,
+    "hidden": false
+  },
+  {
+    "id": "32d493c0b48d75d5",
+    "type": "global-config",
+    "env": [],
+    "modules": {
+      "node-red-node-sqlite": "1.1.0",
+      "node-red-dashboard": "3.6.5"
     }
+  }
 ]
